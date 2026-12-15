@@ -853,7 +853,7 @@ body.scrolling .rv.in h2 .ico,body.scrolling .release.in::before{animation-play-
 
 <script>
 /* 数据源地址以编码常量存放：页面不渲染、不输出、不写入剪贴板 */
-const E = ["aHR0cHM6Ly9naXN0LmdpdGh1YnVzZXJjb250ZW50LmNvbS81MDcwdGxsZi9jMjA4ZTlmOTMwZTRjMzMwNDZiMmU3MWFhODZhMjQyNC9yYXcvOTVkNzI0Y2E4ZTEwMmFlY2M0ZGYxNTMwYzFjNGY0M2M1NmNkM2VjNy92ZXJzaW9uLnR4dA==","aHR0cHM6Ly9naXN0LmdpdGh1YnVzZXJjb250ZW50LmNvbS81MDcwdGxsZi9iNTA4YTBiOGY4NzIyMzA4MzcyZWIzZGEyZGVkNzNlMS9yYXcvNDQwM2JhZjg5YTI3YWQwMjU0Mzg3MWM2M2I4Y2I2MTBiNTRlZTlhMS9ub3RpY2UyLnR4dA==","aHR0cHM6Ly9naXN0LmdpdGh1YnVzZXJjb250ZW50LmNvbS81MDcwdGxsZi80MDQ3ODZkMTQyNjE1ODczMmZhY2NlYzk3ZGI4MjkxYy9yYXcv","aHR0cHM6Ly9naXN0LmdpdGh1YnVzZXJjb250ZW50LmNvbS81MDcwdGxsZi80MDQ3ODZkMTQyNjE1ODczMmZhY2NlYzk3ZGI4MjkxYy9yYXcvZmY4NDRmOTA0Y2M3MDExNWJmYTI4MmE5MWI0MDUyMDQ2Mjg0MDRmMi9tYW5pZmVzdC50eHQ="];
+const E = ["aHR0cHM6Ly9naXN0LmdpdGh1YnVzZXJjb250ZW50LmNvbS81MDcwdGxsZi9jMjA4ZTlmOTMwZTRjMzMwNDZiMmU3MWFhODZhMjQyNC9yYXcvdmVyc2lvbi50eHQ=","aHR0cHM6Ly9naXN0LmdpdGh1YnVzZXJjb250ZW50LmNvbS81MDcwdGxsZi9iNTA4YTBiOGY4NzIyMzA4MzcyZWIzZGEyZGVkNzNlMS9yYXcvbm90aWNlMi50eHQ=","aHR0cHM6Ly9naXN0LmdpdGh1YnVzZXJjb250ZW50LmNvbS81MDcwdGxsZi80MDQ3ODZkMTQyNjE1ODczMmZhY2NlYzk3ZGI4MjkxYy9yYXcvbWFuaWZlc3QudHh0","aHR0cHM6Ly9naXN0LmdpdGh1YnVzZXJjb250ZW50LmNvbS81MDcwdGxsZi80MDQ3ODZkMTQyNjE1ODczMmZhY2NlYzk3ZGI4MjkxYy9yYXcvZmY4NDRmOTA0Y2M3MDExNWJmYTI4MmE5MWI0MDUyMDQ2Mjg0MDRmMi9tYW5pZmVzdC50eHQ="];
 const LOG_URL = "aHR0cHM6Ly9naXN0LmdpdGh1YnVzZXJjb250ZW50LmNvbS81MDcwdGxsZi9iNTA4YTBiOGY4NzIyMzA4MzcyZWIzZGEyZGVkNzNlMS9yYXcvY29uZmlnLnR4dA==";           /* 配置源：更新日志 + 双链接 */
 const KEY_GET_URL = "";       /* 作者填：如何获得卡密的链接 */
 const SCRIPT_URL  = "";       /* 作者填：脚本直接执行的 raw 链接 */
@@ -1017,7 +1017,7 @@ function popVer(){
 }
 /* 内置快照：取网页自带更新日志的最新版本，任何设备打开立刻有版本号，完全不等网络 */
 const BUILTIN_VER = (CHANGELOG[0] && CHANGELOG[0].v) || '2.0.0';
-function applyVer(t, origin){
+function applyVer(t, origin, quiet){
   let ver=parseVer(t), cache=false, builtin=false, admin=false;
   if(ver && origin==='remote') saveCache(CACHE_V,t);   // 只有远程真值才写缓存
   else if(ver && origin==='admin') admin=true;          // 后台本机预览，绝不污染缓存
@@ -1037,10 +1037,10 @@ function applyVer(t, origin){
     : builtin?'内置快照 · 等待版本源恢复'
     : cache?'本地缓存 · 等待版本源恢复' : '版本源已同步';
   $('pulse').style.background=ok?'var(--ok)':'var(--amber)';
-  popVer();
+  if(!quiet) popVer();
   return ok;
 }
-function applyNotice(t){
+function applyNotice(t, quiet){
   let lines=parseNotice(t), cache=false;
   if(lines.length) saveCache(CACHE_N,t);
   else { lines=parseNotice(cached(CACHE_N)); cache=lines.length>0; }
@@ -1170,6 +1170,38 @@ document.addEventListener('visibilitychange',()=>{
   if(t-lastAuto<15000) return;
   lastAuto=t; applyVer('','');        /* 零网络首帧：其他设备打开立刻有版本号 */
 reloadAll(false);
+
+/* ===== 跨设备热更新：后台发布后，其他设备 20 秒内自动跟上 =====
+   只在可见时跑、只在内容真的变化时写 DOM、不弹动画、不碰本机后台预览 */
+(function(){
+  const last={v:null,n:null,c:null};
+  let inFlight=false, timer=null;
+  async function soft(){
+    if(document.visibilityState!=='visible' || inFlight || ADMIN_CFG){ schedule(); return }
+    inFlight=true;
+    const [v,n,c]=await Promise.all([get(SRC.version),get(SRC.notice),SRC.log?get(SRC.log):Promise.resolve(null)]);
+    inFlight=false;
+    if(document.visibilityState!=='visible' || ADMIN_CFG){ schedule(); return }
+    try{
+      if(v!==last.v){ last.v=v; if(v!==null) applyVer(v,'remote',true); }
+      if(n!==last.n){ last.n=n; if(n!==null) applyNotice(n,true); }
+      if(c!==last.c){ last.c=c;
+        if(c){
+          const g=(c.match(/^\s*GET\s*=\s*(.+)$/m)||[])[1], r=(c.match(/^\s*RUN\s*=\s*(.+)$/m)||[])[1];
+          if(g!==undefined) SRC.keyGet=g.trim();
+          if(r!==undefined) SRC.script=r.trim();
+          setupLinks();
+          const clean=c.split(/\r?\n/).filter(l=>!/^\s*(GET|RUN)\s*=/.test(l)).join('\n');
+          const p=parseLog(clean); if(p) renderLog(p);
+        }
+      }
+    }catch(_){}
+    schedule();
+  }
+  function schedule(){ clearTimeout(timer); timer=setTimeout(soft,20000) }
+  addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'){ clearTimeout(timer); timer=setTimeout(soft,1200) } });
+  schedule();
+})();
 });
 /* 获取卡密走跳转；复制脚本走剪贴板，留空不造假内容 */
 function setupLinks(){
