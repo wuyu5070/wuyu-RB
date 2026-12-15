@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<title>无语内核 · 内容管理</title>
+<style>
+:root{--bg:#070a12;--ink:#eaf0ff;--mut:#8b98b8;--line:rgba(255,255,255,.09);
+  --glass:rgba(255,255,255,.045);--blue:#7aa6ff;--cyan:#67e8f9;--violet:#a78bfa;
+  --ok:#4ade80;--amber:#fbbf24;--err:#fb7185;--ease:cubic-bezier(.22,1,.36,1)}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;overflow-x:hidden;padding-bottom:80px}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-2;
+  background:radial-gradient(700px 500px at 12% 4%,rgba(90,130,255,.16),transparent 70%),
+             radial-gradient(620px 520px at 88% 24%,rgba(167,139,250,.13),transparent 70%),
+             radial-gradient(560px 460px at 50% 100%,rgba(103,232,249,.09),transparent 70%);
+  animation:drift 24s ease-in-out infinite alternate}
+@keyframes drift{to{transform:translate3d(0,-18px,0) scale(1.04)}}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;opacity:.3;
+  background-image:linear-gradient(rgba(255,255,255,.022) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.022) 1px,transparent 1px);
+  background-size:46px 46px;mask-image:radial-gradient(ellipse 80% 60% at 50% 25%,#000,transparent)}
+.island{position:sticky;top:10px;z-index:30;width:min(680px,calc(100% - 24px));margin:12px auto 0;
+  display:flex;align-items:center;gap:10px;padding:9px 13px;border-radius:20px;
+  background:linear-gradient(150deg,rgba(28,36,60,.86),rgba(14,19,34,.9));
+  border:1px solid rgba(255,255,255,.15);backdrop-filter:blur(26px);-webkit-backdrop-filter:blur(26px);
+  box-shadow:0 14px 44px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.1);overflow:hidden;transition:padding .4s var(--ease)}
+.island::before{content:"";position:absolute;inset:-2px;border-radius:20px;padding:2px;pointer-events:none;
+  background:linear-gradient(100deg,var(--blue),var(--violet),var(--cyan),var(--blue));background-size:300% 100%;
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;
+  opacity:.55;animation:flow 7s linear infinite}
+@keyframes flow{to{background-position:300% 0}}
+body.compact .island{padding:6px 13px}
+.pulse{width:7px;height:7px;border-radius:50%;background:var(--ok);flex:none;box-shadow:0 0 10px var(--ok);position:relative}
+.pulse::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:1px solid var(--ok);animation:ripple 2.2s ease-out infinite}
+@keyframes ripple{0%{transform:scale(.6);opacity:.8}100%{transform:scale(1.9);opacity:0}}
+.brand{font-weight:750;letter-spacing:.4px;font-size:13px;white-space:nowrap}
+.sep{width:1px;height:13px;background:var(--line)}
+.live{font-size:10px;letter-spacing:1.5px;color:var(--mut);text-transform:uppercase;white-space:nowrap}
+.synctag{margin-left:auto;font-size:11px;color:var(--ok);opacity:0;transform:translateY(-3px);transition:.35s var(--ease);white-space:nowrap}
+.synctag.on{opacity:1;transform:none}
+.vchip{font-size:11px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--blue);
+  background:rgba(122,166,255,.11);padding:3px 8px;border-radius:8px;white-space:nowrap}
+.pub{border:1px solid rgba(122,166,255,.35);background:linear-gradient(135deg,rgba(122,166,255,.2),rgba(167,139,250,.18));
+  color:#dfe9ff;font-size:11.5px;font-weight:650;padding:6px 11px;border-radius:11px;cursor:pointer;white-space:nowrap;transition:.25s}
+.pub:active{transform:scale(.95)}
+.pub.ok{background:linear-gradient(135deg,rgba(74,222,128,.22),rgba(103,232,249,.16));border-color:rgba(74,222,128,.45);color:#d6ffe6}
+.pub.busy{opacity:.65}
+.wrap{max-width:780px;margin:0 auto;padding:24px 16px}
+.hero{position:relative;padding:30px 22px 26px;border-radius:24px;overflow:hidden;margin-bottom:18px;
+  background:linear-gradient(145deg,rgba(255,255,255,.06),rgba(255,255,255,.015));border:1px solid var(--line);
+  box-shadow:0 18px 50px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.09)}
+.hero::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(122,166,255,.09),transparent);transform:translateX(-100%);animation:sweep 9s ease-in-out infinite}
+@keyframes sweep{55%,100%{transform:translateX(100%)}}
+.eyebrow{font-size:10px;letter-spacing:2.4px;text-transform:uppercase;color:var(--blue);font-weight:700}
+h1{margin:9px 0 6px;font-size:clamp(23px,6vw,34px);letter-spacing:-.6px;font-weight:780;
+  background:linear-gradient(100deg,#fff,#b9d0ff 45%,#c9b8ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lede{margin:0;color:var(--mut);font-size:13px}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:15px}
+.chip{font-size:10.5px;padding:5px 10px;border-radius:20px;border:1px solid var(--line);background:var(--glass);color:#cfdcf7}
+.chip.hi{background:rgba(122,166,255,.16);border-color:rgba(122,166,255,.35);color:#dbe8ff}
+.card{position:relative;border-radius:20px;padding:20px;margin-bottom:14px;overflow:hidden;
+  background:linear-gradient(155deg,rgba(255,255,255,.055),rgba(255,255,255,.017));
+  border:1px solid var(--line);box-shadow:0 12px 36px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.07);
+  opacity:0;transform:translateY(16px);transition:opacity .6s var(--ease),transform .6s var(--ease)}
+.card.in{opacity:1;transform:none}
+.card::before{content:"";position:absolute;top:0;left:14px;right:14px;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.22),transparent)}
+.idx{position:absolute;right:16px;top:14px;font-size:9px;letter-spacing:1.4px;color:rgba(255,255,255,.2);font-family:ui-monospace,monospace}
+.kicker{font-size:9.5px;letter-spacing:2px;text-transform:uppercase;color:var(--blue);font-weight:700}
+h2{font-size:17px;margin:5px 0 12px;font-weight:700;display:flex;align-items:center;gap:8px}
+.ico{color:var(--cyan);font-size:15px}
+.hint{color:var(--mut);font-size:11.5px;margin:9px 0 0;line-height:1.6}
+label.f{display:block;font-size:11px;color:#b9c8e8;letter-spacing:.4px;margin:13px 0 6px;font-weight:650}
+input[type=text],input[type=url],input[type=password],textarea{width:100%;color:var(--ink);font:inherit;font-size:13px;
+  background:rgba(6,10,20,.62);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:11px 13px;outline:none;
+  transition:border-color .25s,box-shadow .25s;resize:vertical}
+input:focus,textarea:focus{border-color:rgba(122,166,255,.55);box-shadow:0 0 0 3px rgba(122,166,255,.1)}
+textarea{line-height:1.7;min-height:110px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+textarea.tall{min-height:230px}
+input::placeholder,textarea::placeholder{color:#5b6784}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+button.g{border:1px solid var(--line);background:var(--glass);color:#cfdcf7;font-size:11.5px;
+  padding:7px 12px;border-radius:10px;cursor:pointer;transition:.22s;font-family:inherit}
+button.g:hover{border-color:rgba(122,166,255,.4);background:rgba(122,166,255,.1)}
+button.g:active{transform:scale(.96)}
+button.g.warn:hover{border-color:rgba(251,113,133,.45);background:rgba(251,113,133,.1);color:#ffd6de}
+.srcs{display:grid;gap:8px;margin-top:12px}
+.src{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:11px;
+  background:rgba(6,10,20,.42);border:1px solid rgba(255,255,255,.07);font-size:12px}
+.led{width:7px;height:7px;border-radius:50%;background:#63708f;flex:none;transition:.3s}
+.led.ok{background:var(--ok);box-shadow:0 0 9px var(--ok)}
+.led.busy{background:var(--amber);box-shadow:0 0 9px var(--amber);animation:blink 1s infinite}
+.led.err{background:var(--err);box-shadow:0 0 9px var(--err)}
+@keyframes blink{50%{opacity:.35}}
+.src .nm{font-weight:650;min-width:62px}
+.src .desc{color:var(--mut);font-size:11px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.src .st{font-size:10.5px;color:#b9c8e8;white-space:nowrap}
+.shield{margin-top:14px;padding:11px 13px;border-radius:12px;font-size:11.5px;line-height:1.6;
+  background:rgba(74,222,128,.07);border:1px solid rgba(74,222,128,.2);color:#c9ecd8}
+.shield b{color:var(--ok)}
+details{margin-top:12px;border-top:1px solid var(--line);padding-top:11px}
+summary{cursor:pointer;font-size:12px;color:#b9c8e8;list-style:none;display:flex;align-items:center;gap:7px}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"+";color:var(--blue);font-weight:700}
+details[open] summary::before{content:"−"}
+.toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,18px);opacity:0;pointer-events:none;z-index:60;
+  background:rgba(20,28,48,.94);border:1px solid rgba(255,255,255,.16);color:#eaf0ff;font-size:12.5px;
+  padding:10px 17px;border-radius:13px;backdrop-filter:blur(18px);box-shadow:0 12px 34px rgba(0,0,0,.5);
+  transition:.34s var(--ease);max-width:88vw;text-align:center}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.foot{text-align:center;color:#5d6a88;font-size:10.5px;letter-spacing:.6px;margin-top:26px;line-height:1.9}
+@media(max-width:700px){
+  .island{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(18,24,42,.97)}
+  .card{backdrop-filter:none}
+  .live{display:none}
+  .wrap{padding:18px 12px}
+  .src .desc{display:none}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.card{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<div class="island" id="island">
+  <span class="pulse"></span>
+  <span class="brand">无语内核</span>
+  <span class="sep"></span>
+  <span class="live">Content Console</span>
+  <span class="synctag" id="syncTag"></span>
+  <span class="vchip" id="vchip">—</span>
+  <button class="pub" id="pubBtn" onclick="publish()">发布到线上</button>
+</div>
+
+<div class="wrap">
+  <section class="hero">
+    <div class="eyebrow">Wuyu Core · Author Console</div>
+    <h1>内容管理后台</h1>
+    <p class="lede">改完即推送 · 展示页实时同步 · 无需改动脚本</p>
+    <div class="chips">
+      <span class="chip hi">即时同步</span><span class="chip">版本 / 公告 / 更新日志</span>
+      <span class="chip">双链接配置</span><span class="chip">卡密清单</span><span class="chip">本机凭据</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <span class="idx">01 / VERSION</span>
+    <div class="kicker">Current Build</div>
+    <h2><span class="ico">◈</span>版本号</h2>
+    <label class="f">当前版本（纯数字，如 2.6.0）</label>
+    <input type="text" id="f_ver" placeholder="2.6.0" autocomplete="off">
+    <p class="hint">改动会同步到展示页当前版本、灵动岛徽章，以及脚本读取的版本源。</p>
+  </section>
+
+  <section class="card">
+    <span class="idx">02 / NOTICE</span>
+    <div class="kicker">Announcements</div>
+    <h2><span class="ico">✦</span>公告</h2>
+    <label class="f">公告正文（一行一句；删空即等于删除原有公告）</label>
+    <textarea id="f_notice" class="tall" placeholder="一行一句公告"></textarea>
+    <div class="row">
+      <button class="g" onclick="addLine('f_notice')">＋ 加一行</button>
+      <button class="g warn" onclick="delLast('f_notice')">－ 删最后一行</button>
+      <button class="g warn" onclick="clearBox('f_notice')">清空全部公告</button>
+    </div>
+    <p class="hint">清空后展示页公告区会显示空态，不会残留旧内容。</p>
+  </section>
+
+  <section class="card">
+    <span class="idx">03 / CHANGELOG</span>
+    <div class="kicker">Script Changelog</div>
+    <h2><span class="ico">✧</span>更新内容</h2>
+    <label class="f">脚本更新日志（只记游戏脚本改了什么）</label>
+    <textarea id="f_log" class="tall" placeholder="## v2.6.0 | 2026-12-15 | 标题"></textarea>
+    <div class="row">
+      <button class="g" onclick="addRelease()">＋ 新增版本块</button>
+      <button class="g warn" onclick="delRelease()">－ 删除最新版本块</button>
+      <button class="g warn" onclick="clearBox('f_log')">清空全部更新</button>
+    </div>
+    <p class="hint">每个版本以 <b>## v版本 | 日期 | 标题</b> 起头，下面逐条写 <b>新增: / 优化: / 修复: / 重构: / 移除:</b>。</p>
+  </section>
+
+  <section class="card">
+    <span class="idx">04 / LINKS</span>
+    <div class="kicker">Access &amp; Execute</div>
+    <h2><span class="ico">⇩</span>获取与执行链接</h2>
+    <label class="f">如何获得卡密（填了展示页按钮才可点）</label>
+    <input type="url" id="f_get" placeholder="https://..." autocomplete="off">
+    <label class="f">脚本执行链接（raw 地址）</label>
+    <input type="url" id="f_run" placeholder="https://.../script.lua" autocomplete="off">
+    <div class="row">
+      <button class="g warn" onclick="clearBox('f_get')">清空获取链接</button>
+      <button class="g warn" onclick="clearBox('f_run')">清空脚本链接</button>
+    </div>
+    <p class="hint">留空即按钮不可用，展示页不会生成任何内容；复制执行代码按钮也会同步禁用。</p>
+  </section>
+
+  <section class="card">
+    <span class="idx">05 / KEYS</span>
+    <div class="kicker">Key Manifest</div>
+    <h2><span class="ico">🔑</span>卡密清单</h2>
+    <p class="hint" style="margin:0">清单原文仅在作者本机读取与编辑，<b>不写入本页源码、不出现在展示页</b>。</p>
+    <details>
+      <summary>展开编辑卡密清单</summary>
+      <label class="f">清单原文（一行一条）</label>
+      <textarea id="f_keys" class="tall" placeholder="从线上源载入后显示"></textarea>
+      <div class="row">
+        <button class="g" onclick="loadKeys()">↻ 重新载入</button>
+        <button class="g warn" onclick="clearBox('f_keys')">清空清单</button>
+      </div>
+    </details>
+  </section>
+
+  <section class="card">
+    <span class="idx">06 / SYNC</span>
+    <div class="kicker">Data Sources</div>
+    <h2><span class="ico">◎</span>数据源状态</h2>
+    <div class="srcs">
+      <div class="src"><span class="led" id="l_ver"></span><span class="nm">版本号</span><span class="desc">独立版本源</span><span class="st" id="s_ver">—</span></div>
+      <div class="src"><span class="led" id="l_notice"></span><span class="nm">公告</span><span class="desc">独立公告源</span><span class="st" id="s_notice">—</span></div>
+      <div class="src"><span class="led" id="l_cfg"></span><span class="nm">配置</span><span class="desc">更新日志 + 双链接</span><span class="st" id="s_cfg">—</span></div>
+      <div class="src"><span class="led" id="l_keys"></span><span class="nm">卡密</span><span class="desc">密钥清单（内容不展示）</span><span class="st" id="s_keys">—</span></div>
+      <div class="src"><span class="led ok" id="l_local"></span><span class="nm">本机通道</span><span class="desc">输入即同步到展示页</span><span class="st" id="s_local">已就绪</span></div>
+    </div>
+    <div class="row">
+      <button class="g" onclick="pullAll()">↻ 从线上重新载入</button>
+      <button class="g" onclick="pushLocal()">⇥ 立即同步到展示页</button>
+    </div>
+    <div class="shield"><b>发布说明</b> · 任何输入都会立刻通过本机通道推到同站点已打开的展示页，无需刷新。要让其他设备也看到，需要配置一次访问凭据后点「发布到线上」。</div>
+    <details>
+      <summary>访问凭据（只存本机浏览器）</summary>
+      <label class="f">GitHub Personal Access Token（需 gist 权限）</label>
+      <input type="password" id="f_pat" placeholder="ghp_..." autocomplete="off">
+      <div class="row">
+        <button class="g" onclick="savePat()">保存到本机</button>
+        <button class="g warn" onclick="clearPat()">清除凭据</button>
+      </div>
+      <p class="hint">凭据只写入本浏览器 localStorage，不会写进网页文件、不会上传到任何第三方，仅用于向 GitHub Gist API 提交内容。发布走 HTTPS 直连 api.github.com。</p>
+    </details>
+  </section>
+
+  <div class="foot">WUYU CORE · AUTHOR CONSOLE<br>作者专属内容管理 · 与展示页同源部署<br>仅供自用与学习交流</div>
+</div>
+<div class="toast" id="toast">已保存</div>
+
+<script>
+/* ======= 线上源配置 ======= */
+const GISTS={
+  ver:{id:"c208e9f930e4c33046b2e71aa86a2424",file:"version.txt"},
+  notice:{id:"b508a0b8f8722308372eb3da2ded73e1",file:"notice2.txt"},
+  cfg:{id:"b508a0b8f8722308372eb3da2ded73e1",file:"config.txt"},
+  keys:{id:"404786d1426158732faccec97db8291c",file:"manifest.txt"}
+};
+const RAW_BASE="https://gist.githubusercontent.com/5070tllf/";
+const KEYS_RAW=RAW_BASE+"404786d1426158732faccec97db8291c/raw/manifest.txt";
+const CFG_KEY="WUYU_ADMIN_CFG", PAT_KEY="WUYU_ADMIN_PAT";
+const $=id=>document.getElementById(id);
+const D={ver:'f_ver',notice:'f_notice',log:'f_log',get:'f_get',run:'f_run',keys:'f_keys'};
+let CH=null, pushTimer=null, pubGen=0;
+try{ CH=new BroadcastChannel('wuyu_admin') }catch(e){ CH=null }
+
+function toast(m){ const t=$('toast'); t.textContent=m; t.classList.add('on');
+  clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('on'),2000); }
+function tag(m,ok){ const t=$('syncTag'); t.textContent=m; t.style.color=ok===false?'var(--err)':'var(--ok)';
+  t.classList.add('on'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('on'),3200); }
+function led(k,st){ const e=$('l_'+k); if(e) e.className='led '+(st||''); }
+function st(k,t){ const e=$('s_'+k); if(e) e.textContent=t; }
+function cfg(){
+  const o={};
+  for(const k in D) o[k]=$(D[k]).value;
+  o.ts=Date.now(); return o;
+}
+function saveLocal(){ try{ localStorage.setItem(CFG_KEY,JSON.stringify(cfg())) }catch(e){} }
+function broadcast(){
+  const c=cfg(); saveLocal();
+  if(CH) try{ CH.postMessage(c) }catch(e){}
+  $('vchip').textContent=(c.ver||'—');
+  tag('已同步到展示页');
+  led('local','ok'); st('local','已更新');
+}
+function onEdit(){
+  $('vchip').textContent=($('f_ver').value||'—');
+  clearTimeout(pushTimer);
+  pushTimer=setTimeout(broadcast,180);
+  tag('输入中…');
+}
+for(const k in D){ const el=$(D[k]); el.addEventListener('input',onEdit); el.addEventListener('change',onEdit); }
+
+function addLine(id){ const e=$(id); e.value=(e.value.replace(/\s*$/,'')+'\n'); e.focus(); e.setSelectionRange(e.value.length,e.value.length); onEdit(); }
+function delLast(id){ const e=$(id),a=e.value.replace(/\s*$/,'').split('\n'); a.pop(); e.value=a.join('\n'); onEdit(); }
+function clearBox(id){ $(id).value=''; onEdit(); toast('已清空'); }
+function addRelease(){
+  const e=$('f_log'), d=new Date(Date.now()+288e5).toISOString().slice(0,10);
+  const t='## v' + ($('f_ver').value||'2.6.0') + ' | ' + d + ' | 本次更新标题\n新增: 写了什么\n优化: 改了什么\n';
+  e.value=(e.value.replace(/\s*$/,'')+(e.value.trim()?'\n\n':''))+t;
+  e.focus(); e.setSelectionRange(e.value.length,e.value.length); onEdit();
+}
+function delRelease(){
+  const e=$('f_log'); const parts=e.value.trim().split(/(?=^##\s)/m).filter(x=>x.trim());
+  parts.pop(); e.value=parts.join('\n'); onEdit(); toast('已删除最新版本块');
+}
+function cfgText(){
+  const c=cfg();
+  return (c.get?'GET='+c.get+'\n':'')+(c.run?'RUN='+c.run+'\n':'')+(c.log||'');
+}
+function loadCfgText(t){
+  if(!t) return;
+  const g=(t.match(/^\s*GET\s*=\s*(.+)$/m)||[])[1], r=(t.match(/^\s*RUN\s*=\s*(.+)$/m)||[])[1];
+  if(g!==undefined) $('f_get').value=g.trim();
+  if(r!==undefined) $('f_run').value=r.trim();
+  $('f_log').value=t.split(/\r?\n/).filter(l=>!/^\s*(GET|RUN)\s*=/.test(l)).join('\n').trim();
+}
+async function get(url){
+  if(!url) return null;
+  const c=new AbortController(), tm=setTimeout(()=>c.abort(),8000);
+  try{ const sep=url.indexOf('?')>=0?'&':'?';
+    const r=await fetch(url+sep+'_t='+Date.now(),{signal:c.signal,cache:'no-store'});
+    if(!r.ok) throw 0; return await r.text();
+  }catch(e){ return null }finally{ clearTimeout(tm) }
+}
+function raw(g){ return RAW_BASE+g.id+'/raw/'+g.file }
+async function pullAll(){
+  const jobs=[
+    ['ver',get(raw(GISTS.ver)),t=>{ if(t!==null){ $('f_ver').value=(t.match(/^\s*VERSION\s*[=|:]\s*([\d.]+)/m)||[])[1]||(t.match(/^\s*[vV]?([\d]+[\d.]*)\s*$/m)||[])[1]||t.trim(); led('ver','ok'); st('ver','已同步') }else{ led('ver','err'); st('ver','读取失败') } }],
+    ['notice',get(raw(GISTS.notice)),t=>{ if(t!==null){ $('f_notice').value=t.split(/\r?\n/).filter(s=>s.trim()&&s.trim()!=='NOTICE_BEGIN'&&s.trim()!=='NOTICE_END'&&!/^VERSION/i.test(s.trim())).join('\n').trim(); led('notice','ok'); st('notice','已同步') }else{ led('notice','err'); st('notice','读取失败') } }],
+    ['cfg',get(raw(GISTS.cfg)),t=>{ if(t!==null){ loadCfgText(t); led('cfg','ok'); st('cfg','已同步') }else{ led('cfg','busy'); st('cfg','尚未创建，发布即生成') } }],
+    ['keys',get(KEYS_RAW),t=>{ if(t!==null){ $('f_keys').value=t.trim(); const n=t.split(/\r?\n/).filter(s=>s.trim()&&s.includes('=')&&!/^(#|\/\/|VERSION|NOTICE|COMMON_IMAGE|LOGIN_)/i.test(s.trim())).length; led('keys','ok'); st('keys','已载入 '+n+' 条') }else{ led('keys','err'); st('keys','读取失败') } }]
+  ];
+  jobs.forEach(([k])=>{ led(k,'busy'); st(k,'同步中') });
+  await Promise.all(jobs.map(async ([,p,f])=>{ f(await p) }));
+  $('vchip').textContent=($('f_ver').value||'—');
+  saveLocal(); toast('已从线上载入');
+}
+async function loadKeys(){
+  led('keys','busy'); st('keys','同步中');
+  const t=await get(KEYS_RAW);
+  if(t!==null){ $('f_keys').value=t.trim(); led('keys','ok'); st('keys','已载入'); onEdit(); toast('清单已载入') }
+  else{ led('keys','err'); st('keys','读取失败'); toast('清单读取失败') }
+}
+function pushLocal(){ broadcast(); toast('展示页已更新'); }
+function savePat(){ const v=$('f_pat').value.trim();
+  if(!v){ toast('请填入凭据'); return }
+  try{ localStorage.setItem(PAT_KEY,v); toast('凭据已存本机'); tag('凭据已就绪') }catch(e){ toast('本机存储不可用') }
+}
+function clearPat(){ try{ localStorage.removeItem(PAT_KEY) }catch(e){} $('f_pat').value=''; toast('凭据已清除'); }
+async function patchGist(id,files,token){
+  const c=new AbortController(), tm=setTimeout(()=>c.abort(),14000);
+  try{
+    const r=await fetch('https://api.github.com/gists/'+id,{method:'PATCH',signal:c.signal,
+      headers:{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','Content-Type':'application/json',
+               'X-GitHub-Api-Version':'2022-11-28'},
+      body:JSON.stringify({files})});
+    if(!r.ok) throw new Error(String(r.status));
+    return true;
+  }catch(e){ return false }finally{ clearTimeout(tm) }
+}
+async function publish(){
+  const token=(()=>{ try{ return localStorage.getItem(PAT_KEY)||'' }catch(e){ return '' } })();
+  if(!token){ toast('请先配置访问凭据'); tag('缺少凭据',false); return }
+  const b=$('pubBtn'); if(b.classList.contains('busy')) return;
+  const my=++pubGen; b.classList.add('busy'); b.textContent='发布中…';
+  const c=cfg();
+  const groups=[
+    {key:'ver',id:GISTS.ver.id,files:{[GISTS.ver.file]:{content:'VERSION='+(c.ver||'2.0.0')}}},
+    {key:'notice',id:GISTS.notice.id,files:{[GISTS.notice.file]:{content:(c.notice||'').trim()}}},
+    {key:'cfg',id:GISTS.cfg.id,files:{[GISTS.cfg.file]:{content:cfgText()}}},
+    {key:'keys',id:GISTS.keys.id,files:{[GISTS.keys.file]:{content:(c.keys||'').trim()}}}
+  ];
+  const seen=new Set();
+  const tasks=groups.map(async g=>{
+    if(seen.has(g.id)) return true;
+    seen.add(g.id);
+    const merged=groups.filter(x=>x.id===g.id).reduce((a,x)=>Object.assign(a,x.files),{});
+    const ok=await patchGist(g.id,merged,token);
+    if(my!==pubGen) return ok;
+    for(const x of groups.filter(y=>y.id===g.id)){ led(x.key,ok?'ok':'err'); st(x.key,ok?'已更新':'发布失败') }
+    return ok;
+  });
+  const res=await Promise.all(tasks);
+  if(my!==pubGen) return;
+  const ok=res.every(Boolean);
+  b.classList.remove('busy'); b.textContent='发布到线上';
+  b.classList.toggle('ok',ok); setTimeout(()=>b.classList.remove('ok'),1400);
+  tag(ok?'全部已更新':'部分源发布失败',ok);
+  toast(ok?'线上已更新，展示页将自动同步':'部分源发布失败，检查凭据权限');
+  if(ok) broadcast();
+}
+/* 入场：单一 Observer */
+const io=new IntersectionObserver(es=>{ for(const e of es){ if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target) } } },{threshold:.08});
+document.querySelectorAll('.card').forEach(x=>io.observe(x));
+let ticking=false;
+addEventListener('scroll',()=>{ if(!ticking){ ticking=true; requestAnimationFrame(()=>{ document.body.classList.toggle('compact',scrollY>110); ticking=false }) } },{passive:true});
+/* 初始：本机缓存优先，随后线上覆盖 */
+(function(){
+  try{ const c=JSON.parse(localStorage.getItem(CFG_KEY)||'null');
+    if(c){ for(const k in D) if(c[k]!==undefined && $(D[k])) $(D[k]).value=c[k];
+           $('vchip').textContent=(c.ver||'—'); st('local','本机缓存已载入') }
+    const p=localStorage.getItem(PAT_KEY); if(p) $('f_pat').value=p;
+  }catch(e){}
+  pullAll();
+})();
+</script>
+</body>
+</html>
