@@ -1015,20 +1015,30 @@ function popVer(){
     {duration:460,easing:'cubic-bezier(.22,1,.36,1)'});
   else if(!v.classList.contains('pop')) v.classList.add('pop');
 }
-function applyVer(t){
-  let ver=parseVer(t), cache=false;
-  if(ver) saveCache(CACHE_V,t);
-  else { const c=cached(CACHE_V); if(c){ ver=parseVer(c); cache=!!ver; } }
-  led('ledV',!!ver && !cache);
-  $('stV').textContent=ver?(cache?'缓存':'已同步'):'读取失败';
-  $('verBig').textContent=ver?('v'+ver):'—';
+/* 内置快照：取网页自带更新日志的最新版本，任何设备打开立刻有版本号，完全不等网络 */
+const BUILTIN_VER = (CHANGELOG[0] && CHANGELOG[0].v) || '2.0.0';
+function applyVer(t, origin){
+  let ver=parseVer(t), cache=false, builtin=false, admin=false;
+  if(ver && origin==='remote') saveCache(CACHE_V,t);   // 只有远程真值才写缓存
+  else if(ver && origin==='admin') admin=true;          // 后台本机预览，绝不污染缓存
+  else if(!ver){
+    const c=cached(CACHE_V);
+    if(c){ ver=parseVer(c); cache=!!ver; }
+    if(!ver){ ver=BUILTIN_VER; builtin=true; cache=false; }
+  }
+  const ok=!cache && !builtin && !admin;               // 只有远程真同步算完成
+  led('ledV',!!ver && ok);
+  $('stV').textContent=admin?'本机预览':builtin?'内置':(cache?'缓存':'已同步');
+  $('verBig').textContent='v'+ver;
   const iv=$('islandVer');
-  iv.textContent=ver?('v'+ver):'OFFLINE';
-  iv.classList.toggle('off',!ver);
-  $('verState').textContent=ver?(cache?'本地缓存 · 等待版本源恢复':'版本源已同步'):'版本源暂不可达';
-  $('pulse').style.background=ver?(cache?'var(--amber)':'var(--ok)'):'var(--err)';
-  if(ver) popVer();
-  return !!ver && !cache;
+  iv.textContent='v'+ver;
+  iv.classList.toggle('off',false);
+  $('verState').textContent=admin?'本机预览 · 未发布到其他设备'
+    : builtin?'内置快照 · 等待版本源恢复'
+    : cache?'本地缓存 · 等待版本源恢复' : '版本源已同步';
+  $('pulse').style.background=ok?'var(--ok)':'var(--amber)';
+  popVer();
+  return ok;
 }
 function applyNotice(t){
   let lines=parseNotice(t), cache=false;
@@ -1048,6 +1058,13 @@ function applyKeys(t){
   $('keyState').textContent=cnt>0?('已载入 '+cnt+' 条 · 内容不展示'):'清单拉取失败';
   return cnt>0;
 }
+/* 版本源多源回退：固定 revision 快照可能过期/不可达，补一个永远最新的 raw 地址 */
+function latestVersionUrl(u){ return u ? u.replace(/\/raw\/[0-9a-f]{7,}\//,'/raw/') : '' }
+async function getVersion(){
+  let t=await get(SRC.version);
+  if(!t || !parseVer(t)) t=await get(latestVersionUrl(SRC.version));
+  return t;
+}
 async function reloadAll(manual){
   const my=++gen;                       // 新一次刷新作废上一次的所有响应
   const fresh=()=>my===gen;
@@ -1066,8 +1083,13 @@ async function reloadAll(manual){
   let left=3;
   const one=()=>{ left--; if(left===0) done(); };
 
-  /* 版本：后台已改则以本机通道为准 */
-  get(SRC.version).then(t=>{ if(fresh()){ results.v=applyVer(adminHas('ver')?('VERSION='+ADMIN_CFG.ver):t); if(results.v) setTrack(1); } one(); });
+  /* 版本：远程拉到就用远程；没拉到才退回本机预览或内置快照，并明确标注状态 */
+  getVersion().then(t=>{ if(fresh()){
+    const ok=!!(t && parseVer(t));
+    results.v=applyVer(ok?t:(adminHas('ver')?('VERSION='+ADMIN_CFG.ver):''),
+                       ok?'remote':(adminHas('ver')?'admin':''));
+    if(results.v) setTrack(1);
+  } one(); });
   /* 公告 */
   get(SRC.notice).then(t=>{ if(fresh()){ results.n=applyNotice(adminHas('notice')?ADMIN_CFG.notice:t); if(results.n) setTrack(1+(results.v?1:0)); } one(); });
   /* 卡密：主源空了才回退备用，互不阻塞 */
@@ -1146,7 +1168,8 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden) return;
   const t=Date.now();
   if(t-lastAuto<15000) return;
-  lastAuto=t; reloadAll(false);
+  lastAuto=t; applyVer('','');        /* 零网络首帧：其他设备打开立刻有版本号 */
+reloadAll(false);
 });
 /* 获取卡密走跳转；复制脚本走剪贴板，留空不造假内容 */
 function setupLinks(){
@@ -1203,7 +1226,7 @@ function markUpdated(){
 function applyAdmin(c,live){
   if(!c) return;
   ADMIN_CFG=c;
-  if(c.ver!==undefined) applyVer(c.ver?('VERSION='+c.ver):'');
+  if(c.ver!==undefined) applyVer(c.ver?('VERSION='+c.ver):'','admin');
   if(c.notice!==undefined) applyNotice(c.notice||'');
   if(c.log!==undefined){
     const r=parseLog(c.log||'');
@@ -1211,7 +1234,7 @@ function applyAdmin(c,live){
   }
   if(c.get!==undefined) SRC.keyGet=c.get||'';
   if(c.run!==undefined) SRC.script=c.run||'';
-  setupLinks(); setSyncTag(3,3);
+  setupLinks();
   if(live) markUpdated();
 }
 try{
