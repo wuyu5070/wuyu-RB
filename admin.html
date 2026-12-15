@@ -122,6 +122,10 @@ details[open] summary::before{content:"−"}
   .src .desc{display:none}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.card{opacity:1;transform:none}}
+  .face{font-size:11px;letter-spacing:.02em;padding:5px 10px;border-radius:99px;white-space:nowrap;
+    border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:var(--amber)}
+  .face.on{color:var(--ok);border-color:rgba(110,231,183,.28);background:rgba(110,231,183,.08)}
+  .face.warn{color:var(--amber);border-color:rgba(245,182,86,.28);background:rgba(245,182,86,.08)}
 </style>
 </head>
 <body>
@@ -132,7 +136,8 @@ details[open] summary::before{content:"−"}
   <span class="live">Content Console</span>
   <span class="synctag" id="syncTag"></span>
   <span class="vchip" id="vchip">—</span>
-  <button class="pub" id="pubBtn" onclick="publish()">发布到线上</button>
+  <span class="face" id="pubFace">仅本机预览</span>
+  <button class="pub" id="pubBtn" onclick="publish(false)">立即发布</button>
 </div>
 
 <div class="wrap">
@@ -229,7 +234,7 @@ details[open] summary::before{content:"−"}
       <button class="g" onclick="pullAll()">↻ 从线上重新载入</button>
       <button class="g" onclick="pushLocal()">⇥ 立即同步到展示页</button>
     </div>
-    <div class="shield"><b>发布说明</b> · 任何输入都会立刻通过本机通道推到同站点已打开的展示页，无需刷新。要让其他设备也看到，需要配置一次访问凭据后点「发布到线上」。</div>
+    <div class="shield"><b>发布说明</b> · 配置一次凭据后，任何改动停手即自动发布到线上，其他设备 20 秒内自动跟上。没配凭据时只有你这台设备能看到改动。</div>
     <details>
       <summary>访问凭据（只存本机浏览器）</summary>
       <label class="f">GitHub Personal Access Token（需 gist 权限）</label>
@@ -259,12 +264,25 @@ const KEYS_RAW=RAW_BASE+"404786d1426158732faccec97db8291c/raw/manifest.txt";
 const CFG_KEY="WUYU_ADMIN_CFG", PAT_KEY="WUYU_ADMIN_PAT";
 const $=id=>document.getElementById(id);
 const D={ver:'f_ver',notice:'f_notice',log:'f_log',get:'f_get',run:'f_run',keys:'f_keys'};
-let CH=null, pushTimer=null, pubGen=0;
+let CH=null, pushTimer=null, pubTimer=null, pubGen=0;
+function hasPat(){ try{ return !!(localStorage.getItem(PAT_KEY)||'') }catch(e){ return false } }
+function schedulePublish(){
+  clearTimeout(pubTimer);
+  pubTimer=setTimeout(()=>{ publish(true) },1200);   /* 停手 1.2 秒自动发一次，不每敲一字就 PATCH */
+}
+/* 顶部右侧常驻状态：一眼分清「只在本机」还是「所有人可见」 */
+function faceState(){
+  const e=$('pubFace'); if(!e) return;
+  const on=hasPat();
+  e.textContent=on?'自动发布已开启':'仅本机预览';
+  e.className='face '+(on?'on':'warn');
+}
 try{ CH=new BroadcastChannel('wuyu_admin') }catch(e){ CH=null }
 
 function toast(m){ const t=$('toast'); t.textContent=m; t.classList.add('on');
   clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('on'),2000); }
-function tag(m,ok){ const t=$('syncTag'); t.textContent=m; t.style.color=ok===false?'var(--err)':'var(--ok)';
+function tag(m,ok){ const t=$('syncTag'); t.textContent=m;
+  t.style.color=ok===false?'var(--err)':(ok==='warn'?'var(--amber)':'var(--ok)');
   t.classList.add('on'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('on'),3200); }
 function led(k,st){ const e=$('l_'+k); if(e) e.className='led '+(st||''); }
 function st(k,t){ const e=$('s_'+k); if(e) e.textContent=t; }
@@ -278,8 +296,10 @@ function broadcast(){
   const c=cfg(); saveLocal();
   if(CH) try{ CH.postMessage(c) }catch(e){}
   $('vchip').textContent=(c.ver||'—');
-  tag('已同步到展示页');
+  if(hasPat()){ tag('已推到展示页 · 发布中…'); schedulePublish(); }
+  else { tag('仅本机预览 · 未发布','warn'); toast('其他设备看不到：请先配置访问凭据'); }
   led('local','ok'); st('local','已更新');
+  faceState();
 }
 function onEdit(){
   $('vchip').textContent=($('f_ver').value||'—');
@@ -343,9 +363,9 @@ async function loadKeys(){
 function pushLocal(){ broadcast(); toast('展示页已更新'); }
 function savePat(){ const v=$('f_pat').value.trim();
   if(!v){ toast('请填入凭据'); return }
-  try{ localStorage.setItem(PAT_KEY,v); toast('凭据已存本机'); tag('凭据已就绪') }catch(e){ toast('本机存储不可用') }
+  try{ localStorage.setItem(PAT_KEY,v); toast('凭据已存本机 · 自动发布已开启'); tag('凭据已就绪'); faceState(); schedulePublish(); }catch(e){ toast('本机存储不可用') }
 }
-function clearPat(){ try{ localStorage.removeItem(PAT_KEY) }catch(e){} $('f_pat').value=''; toast('凭据已清除'); }
+function clearPat(){ try{ localStorage.removeItem(PAT_KEY) }catch(e){} clearTimeout(pubTimer); $('f_pat').value=''; toast('凭据已清除 · 后续改动仅本机可见'); tag('仅本机预览','warn'); faceState(); }
 async function patchGist(id,files,token){
   const c=new AbortController(), tm=setTimeout(()=>c.abort(),14000);
   try{
@@ -357,9 +377,9 @@ async function patchGist(id,files,token){
     return true;
   }catch(e){ return false }finally{ clearTimeout(tm) }
 }
-async function publish(){
+async function publish(auto){
   const token=(()=>{ try{ return localStorage.getItem(PAT_KEY)||'' }catch(e){ return '' } })();
-  if(!token){ toast('请先配置访问凭据'); tag('缺少凭据',false); return }
+  if(!token){ toast('请先配置访问凭据'); tag('缺少凭据',false); faceState(); return }
   const b=$('pubBtn'); if(b.classList.contains('busy')) return;
   const my=++pubGen; b.classList.add('busy'); b.textContent='发布中…';
   const c=cfg();
@@ -384,13 +404,16 @@ async function publish(){
   const ok=res.every(Boolean);
   b.classList.remove('busy'); b.textContent='发布到线上';
   b.classList.toggle('ok',ok); setTimeout(()=>b.classList.remove('ok'),1400);
-  tag(ok?'全部已更新':'部分源发布失败',ok);
-  toast(ok?'线上已更新，展示页将自动同步':'部分源发布失败，检查凭据权限');
-  if(ok) broadcast();
+  tag(ok?(auto?'已自动发布 · 全设备可见':'已发布到线上'):'发布失败 · 仅本机生效',ok);
+  if(ok) toast('线上已更新，其他设备 20 秒内自动跟上');
+  else toast('发布失败 · 检查凭据是否勾了 gist 权限');
+  faceState();
+  /* 不再 broadcast：改动早已在本机生效，避免 发布→广播→再发布 的循环 */
 }
 /* 入场：单一 Observer */
 const io=new IntersectionObserver(es=>{ for(const e of es){ if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target) } } },{threshold:.08});
 document.querySelectorAll('.card').forEach(x=>io.observe(x));
+faceState();
 let ticking=false;
 addEventListener('scroll',()=>{ if(!ticking){ ticking=true; requestAnimationFrame(()=>{ document.body.classList.toggle('compact',scrollY>110); ticking=false }) } },{passive:true});
 /* 初始：本机缓存优先，随后线上覆盖 */
