@@ -489,9 +489,11 @@ body.scrolling .card,
 body.scrolling .island,
 body.scrolling .chip,
 body.scrolling .toast{-webkit-backdrop-filter:none;backdrop-filter:none}
-/* 背景模糊关掉后补一层实色，避免滚动瞬间透出底层网格 */
-body.scrolling .card{background:linear-gradient(158deg,rgba(24,31,50,.96),rgba(16,22,38,.97))}
-body.scrolling .island{background:linear-gradient(112deg,rgba(32,42,72,.97),rgba(11,16,30,.98) 48%,rgba(45,30,72,.97))}
+/* 背景模糊关掉后补一层实色：仅鼠标设备；触屏常驻实色，绝不切背景 */
+@media (hover:hover){
+  body.scrolling .card{background:linear-gradient(158deg,rgba(24,31,50,.96),rgba(16,22,38,.97))}
+  body.scrolling .island{background:linear-gradient(112deg,rgba(32,42,72,.97),rgba(11,16,30,.98) 48%,rgba(45,30,72,.97))}
+}
 /* 移动端：常驻就关掉最贵的 filter 类动画，保留静态渐变质感 */
 @media(max-width:700px){
   .env i{animation:none}
@@ -525,9 +527,8 @@ body.scrolling .island{background:linear-gradient(112deg,rgba(32,42,72,.97),rgba
   /* 静态彩虹描边保留（mask 合成一次后复用），只停掉它的 hue 动画 */
   .island::after{animation:none}
   .island .ihalo,.noise,.mesh,.card::after,.nline::after,.hero::before,.card>.glow{display:none}
-  .env{opacity:.34}
-  .env i{animation:none;filter:blur(38px)}
-  .env i:nth-child(3){display:none}
+  /* fixed 光晕层也彻底移除：氛围已烘焙进 body，触屏滚动不再有任何全屏 fixed 重采样 */
+  .env{display:none}
   /* 所有重绘型无限动画常驻关闭；保留刷新转圈、轨道、入场这些合成/一次性动画 */
   .island .sheen,.island .itrack i,.pulse,.pulse::after,.led,
   .card::before,.vbig,.ico,.vstate .bar i,.skeleton,
@@ -545,10 +546,145 @@ body.scrolling .progress{transition:none}
 @media(prefers-reduced-motion:reduce){
   .island,.card{transition:none!important}
 }
+
+/* ============ 获取与执行：与灵动岛同标准的丝滑处理 ============ */
+/* 两张卡固定成独立合成层，滚动时不与文档流一起重绘 */
+.cta{contain:layout paint style;-webkit-backface-visibility:hidden;backface-visibility:hidden}
+.cta::after{will-change:auto}
+/* 复制态用合成友好的单层阴影，避免长按反馈引起大面积重绘 */
+.cta.copied{border-color:rgba(94,234,178,.6);box-shadow:0 0 0 1px rgba(94,234,178,.3)}
+.cta.copied .cta-arrow{color:var(--ok)}
+/* 滚动瞬间：CTA 全部过渡冻结，杜绝滑动过程中栅格化 */
+body.scrolling .cta,body.scrolling .cta-arrow{transition:none!important}
+body.scrolling .cta:hover{transform:none;box-shadow:none}
+body.scrolling .cta:hover .cta-arrow{transform:none}
+/* 触屏：无 hover 反馈、无阴影过渡、无径向光斑，只保留一次性的按压缩放 */
+@media (hover:none),(pointer:coarse){
+  .cta{transition:none;box-shadow:none}
+  .cta::after,.cta.ready::before{display:none}
+  .cta-arrow{transition:none;filter:none}
+  .cta:active{transform:scale(.985)}
+  .cta-ic{background:rgba(255,255,255,.08)}
+  .cta.copied{box-shadow:0 0 0 1px rgba(94,234,178,.3)}
+}
+
+/* ============ 画面特效层：静态堆质感 + 一次性合成动画（零布局读取 / 零常驻重绘） ============ */
+/* ① 极光带：多层渐变一次性栅格化，不动、不重绘 */
+.aurora{position:fixed;inset:-20% -10%;z-index:-2;pointer-events:none;contain:paint;
+  transform:rotate(-9deg);will-change:transform;backface-visibility:hidden;opacity:.85;
+  background:
+    radial-gradient(60% 26% at 18% 12%,rgba(96,140,255,.20),transparent 72%),
+    radial-gradient(52% 24% at 82% 30%,rgba(184,124,255,.16),transparent 72%),
+    radial-gradient(46% 22% at 48% 78%,rgba(84,224,214,.11),transparent 74%),
+    linear-gradient(100deg,transparent 22%,rgba(122,166,255,.055) 40%,rgba(187,139,255,.05) 58%,transparent 78%)}
+/* ② 静态微粒：多重径向渐变平铺，零动画 */
+.dust{position:fixed;inset:0;z-index:-1;pointer-events:none;contain:paint;opacity:.5;
+  background-image:
+    radial-gradient(1.2px 1.2px at 12% 18%,rgba(190,215,255,.55),transparent),
+    radial-gradient(1px 1px at 74% 12%,rgba(220,190,255,.5),transparent),
+    radial-gradient(1.4px 1.4px at 38% 62%,rgba(150,235,225,.4),transparent),
+    radial-gradient(1px 1px at 88% 74%,rgba(190,215,255,.45),transparent),
+    radial-gradient(1.2px 1.2px at 22% 88%,rgba(220,190,255,.38),transparent),
+    radial-gradient(1px 1px at 60% 36%,rgba(190,215,255,.35),transparent);
+  background-size:340px 300px,420px 380px,300px 340px,380px 420px,460px 360px,360px 400px}
+/* ③ 暗角：让画面中心更聚焦，纯静态 */
+.vignette{position:fixed;inset:0;z-index:-1;pointer-events:none;contain:paint;
+  background:radial-gradient(ellipse 88% 72% at 50% 34%,transparent 46%,rgba(3,5,12,.42) 100%)}
+/* 进度条双层辉光（静态，随 transform 合成层走） */
+.progress{box-shadow:0 0 14px rgba(122,166,255,.8),0 0 30px rgba(187,139,255,.34),0 0 48px rgba(105,230,221,.16)}
+
+/* ④ 卡片入场一次性扫光：纯 transform+opacity，独立合成层，动画结束即移除 */
+.flare{position:absolute;top:-40%;bottom:-40%;left:0;width:42%;z-index:0;pointer-events:none;
+  will-change:transform;contain:paint;border-radius:50%;
+  background:linear-gradient(90deg,transparent,rgba(180,215,255,.16) 42%,rgba(225,200,255,.20) 55%,transparent);
+  transform:translate3d(-160%,0,0) skewX(-16deg);opacity:0;
+  animation:cardFlare 1.05s var(--ease) .08s 1 forwards}
+@keyframes cardFlare{
+  0%{transform:translate3d(-160%,0,0) skewX(-16deg);opacity:0}
+  18%{opacity:1}
+  82%{opacity:1}
+  100%{transform:translate3d(360%,0,0) skewX(-16deg);opacity:0}}
+/* 入场时编号角标弹入、kicker 短线展开、标题图标一次性脉冲 */
+.rv.in>.idx{animation:idxPop .72s var(--ease) .06s 1 both}
+@keyframes idxPop{from{opacity:0;transform:translate3d(0,-6px,0) scale(.86)}to{opacity:1;transform:none}}
+.rv.in>.kicker::before{transform-origin:0 50%;animation:lineGrow .78s var(--ease) .12s 1 both}
+@keyframes lineGrow{from{transform:scaleX(.15);opacity:.2}to{transform:scaleX(1);opacity:1}}
+.rv.in h2 .ico{animation:icoOnce .9s var(--ease) .1s 1}
+@keyframes icoOnce{0%{transform:scale(1);opacity:1}
+  38%{transform:scale(1.14);opacity:.92}
+  100%{transform:scale(1);opacity:1}}
+/* 时间轴节点：入场一次性脉冲（非无限） */
+.release.in::before{animation:nodeOnce 1.05s ease-out .12s 1}
+@keyframes nodeOnce{0%{transform:scale(.82);opacity:.55}
+  45%{transform:scale(1.32);opacity:1}
+  100%{transform:scale(1);opacity:1}}
+/* 复制反馈：一次性涟漪扩散 */
+.cta.copied::before{content:"";display:block;position:absolute;left:50%;top:50%;width:120px;height:120px;
+  margin:-60px 0 0 -60px;border-radius:50%;pointer-events:none;z-index:3;
+  border:1px solid rgba(94,234,178,.55);animation:cpRipple .85s var(--ease) 1 forwards}
+@keyframes cpRipple{0%{transform:scale(.45);opacity:.85}100%{transform:scale(2.6);opacity:0}}
+/* 刷新完成：岛内一次性流光扫过（覆盖触屏的常驻关闭） */
+.island.flash .sheen{animation:sheen .9s var(--ease) 1}
+/* 桌面玻璃态：保留模糊，叠更丰富的静态渐变 */
+@media (hover:hover){
+  .card{background:
+    radial-gradient(120% 80% at 8% -12%,rgba(122,166,255,.14),transparent 58%),
+    radial-gradient(100% 90% at 104% 112%,rgba(187,139,255,.11),transparent 60%),
+    linear-gradient(158deg,rgba(255,255,255,.075),rgba(255,255,255,.028) 62%,rgba(255,255,255,.018))}
+  .island{background:
+    radial-gradient(90% 160% at 4% 0%,rgba(150,190,255,.18),transparent 60%),
+    radial-gradient(80% 150% at 98% 100%,rgba(195,140,255,.16),transparent 60%),
+    linear-gradient(112deg,rgba(32,42,72,.9),rgba(11,16,30,.95) 48%,rgba(45,30,72,.9))}
+  .hero{background:
+    radial-gradient(70% 60% at 78% 8%,rgba(122,166,255,.14),transparent 70%),
+    radial-gradient(60% 60% at 8% 96%,rgba(187,139,255,.12),transparent 72%),#0c1120}
+}
+/* 触屏：静态层常驻、一次性动画保留，只继续封印无限重绘动画 */
+@media (hover:none),(pointer:coarse){
+  .aurora,.dust,.vignette{display:none}
+  /* 氛围渐变烘焙到 body：只栅格化一次，滚动不重绘、不重采样 */
+  body{background:
+    radial-gradient(60% 26% at 18% 12%,rgba(96,140,255,.16),transparent 72%),
+    radial-gradient(52% 24% at 82% 30%,rgba(184,124,255,.13),transparent 72%),
+    radial-gradient(46% 22% at 48% 78%,rgba(84,224,214,.09),transparent 74%),
+    radial-gradient(ellipse 88% 72% at 50% 34%,transparent 46%,rgba(3,5,12,.42) 100%),
+    #05070d}
+  .card{background:
+    radial-gradient(120% 80% at 8% -12%,rgba(122,166,255,.17),transparent 58%),
+    radial-gradient(100% 90% at 104% 112%,rgba(187,139,255,.13),transparent 60%),
+    linear-gradient(158deg,#1b2338,#111827 62%,#0e1422)}
+  .island{background:
+    radial-gradient(90% 160% at 4% 0%,rgba(150,190,255,.20),transparent 60%),
+    radial-gradient(80% 150% at 98% 100%,rgba(195,140,255,.18),transparent 60%),
+    linear-gradient(112deg,#202a48,#0b101e 48%,#2d1e48)}
+  .cta{background:
+    radial-gradient(90% 120% at 0% 0%,rgba(122,166,255,.22),transparent 66%),
+    linear-gradient(135deg,rgba(122,166,255,.14),rgba(122,166,255,.04))}
+  .cta.alt{background:
+    radial-gradient(90% 120% at 0% 0%,rgba(187,139,255,.24),transparent 66%),
+    linear-gradient(135deg,rgba(187,139,255,.14),rgba(187,139,255,.04))}
+  .hero{background:
+    radial-gradient(70% 60% at 78% 8%,rgba(122,166,255,.18),transparent 70%),
+    radial-gradient(60% 60% at 8% 96%,rgba(187,139,255,.15),transparent 72%),#0c1120}
+  /* 一次性动画全部允许（这些不在常驻关闭列表内） */
+  .rv.in>.idx,.rv.in>.kicker::before,.rv.in h2 .ico,.release.in::before,
+  .cta.copied::before,.island.flash .sheen{animation-play-state:running}
+  .flare{display:none}
+}
+/* 滚动期：只暂停无限重绘动画；一次性扫光仍可跑（纯合成，最多每张卡一次） */
+body.scrolling .flare,body.scrolling .rv.in>.idx,body.scrolling .rv.in>.kicker::before,
+body.scrolling .rv.in h2 .ico,body.scrolling .release.in::before{animation-play-state:paused}
+@media(prefers-reduced-motion:reduce){
+  .flare,.aurora,.dust,.vignette{display:none}
+  .rv.in>.idx,.rv.in>.kicker::before,.rv.in h2 .ico,.release.in::before,
+  .cta.copied::before,.island.flash .sheen{animation:none!important}
+}
+
 </style>
 </head>
 <body>
 <div class="env"><i></i><i></i><i></i></div><div class="mesh"></div><div class="noise"></div>
+<div class="aurora"></div><div class="dust"></div><div class="vignette"></div>
 <div class="progress" id="progress"></div>
 
 <div class="island" id="island">
@@ -665,18 +801,18 @@ body.scrolling .progress{transition:none}
     <h2><span class="ico">⇩</span>获取与执行</h2>
     <p>两个入口：先拿卡密，再复制脚本。内容由作者配置，页面不写死、不外显地址。</p>
     <div class="cta-grid">
-      <a class="cta" id="ctaKey" href="#" target="_blank" rel="noopener noreferrer">
+      <button class="cta" type="button" id="ctaKey" onclick="copyKeyLink()" disabled>
         <span class="cta-ic">🔑</span>
         <span class="cta-body"><b>如何获得卡密</b><em id="ctaKeySub">作者尚未配置获取链接</em></span>
-        <span class="cta-arrow">↗</span>
-      </a>
+        <span class="cta-arrow" id="ctaKeyArrow">⧉</span>
+      </button>
       <button class="cta alt" type="button" id="ctaScript" onclick="copyScript()" disabled>
         <span class="cta-ic">⧉</span>
         <span class="cta-body"><b>复制脚本</b><em id="ctaScriptSub">作者尚未配置脚本</em></span>
         <span class="cta-arrow">⧉</span>
       </button>
     </div>
-    <p class="hint" style="margin-top:12px">点一下复制到剪贴板，粘贴进执行器即可；未配置时不会生成任何内容。</p>
+    <p class="hint" style="margin-top:12px">两个入口点一下即复制到剪贴板；未配置时不会生成任何内容。</p>
   </section>
 
   <section class="card rv" id="s-status">
@@ -877,7 +1013,7 @@ function popVer(){
   const v=$('islandVer');
   if(v.animate) v.animate([{opacity:0,transform:'translate3d(0,7px,0) scale(.94)'},{opacity:1,transform:'none'}],
     {duration:460,easing:'cubic-bezier(.22,1,.36,1)'});
-  else { v.classList.remove('pop'); void v.offsetWidth; v.classList.add('pop'); }
+  else if(!v.classList.contains('pop')) v.classList.add('pop');
 }
 function applyVer(t){
   let ver=parseVer(t), cache=false;
@@ -924,6 +1060,7 @@ async function reloadAll(manual){
     const n=(results.v?1:0)+(results.n?1:0)+(results.k?1:0);
     setSyncTag(n,total);
     syncFace(n===total?'ok':'fail');
+    const isl=$('island'); if(!isl.classList.contains('flash')) isl.classList.add('flash');
     if(manual) toast(n===total?'全部数据源已同步':'部分源不可达 · 已显示可用内容');
   };
   let left=3;
@@ -958,6 +1095,14 @@ const io=new IntersectionObserver(es=>{
   for(const e of es){
     if(!e.isIntersecting) continue;
     e.target.classList.add('in');
+    /* 一次性扫光：纯 transform 合成层，animationend 自删 */
+    if(e.target.classList.contains('card') && !e.target._fl &&
+       !matchMedia('(hover:none),(pointer:coarse)').matches){
+      e.target._fl=1;
+      const f=document.createElement('i'); f.className='flare';
+      f.addEventListener('animationend',()=>f.remove());
+      e.target.appendChild(f);
+    }
     const id=e.target.id||'';
     if(id.indexOf('s-')===0){
       document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+id));
@@ -966,6 +1111,10 @@ const io=new IntersectionObserver(es=>{
 },{threshold:.12,rootMargin:'0px 0px -10% 0px'});
 document.querySelectorAll('.rv').forEach(x=>io.observe(x));
 /* rAF 只做 3 个写操作：进度条 / 灵动岛 / Hero 视差，绝不读布局 */
+$('island').addEventListener('animationend',e=>{
+  if(e.animationName==='sheen') $('island').classList.remove('flash');
+  if(e.animationName==='verpop') $('islandVer').classList.remove('pop');
+});
 const EL_PROGRESS=$('progress'), EL_HERO=$('heroArt'), BODY=document.body;
 /* 触屏设备（含宽屏 iPad）完全冻结灵动岛：滚动时不改它任何属性 */
 const COARSE=matchMedia('(hover:none),(pointer:coarse)').matches;
@@ -1003,10 +1152,9 @@ document.addEventListener('visibilitychange',()=>{
 function setupLinks(){
   const k=$('ctaKey'), r=$('ctaScript');
   if(SRC.keyGet){
-    k.href=SRC.keyGet; k.classList.add('ready'); $('ctaKeySub').textContent='点开获取卡密';
+    k.disabled=false; k.classList.add('ready'); $('ctaKeySub').textContent='点一下复制获取链接';
   }else{
-    k.removeAttribute('href'); $('ctaKeySub').textContent='作者尚未配置获取链接';
-    k.onclick=e=>{ e.preventDefault(); toast('作者尚未配置获取卡密链接'); };
+    k.disabled=true; k.classList.remove('ready','copied'); $('ctaKeySub').textContent='作者尚未配置获取链接';
   }
   if(SRC.script){
     r.disabled=false; r.classList.add('ready'); $('ctaScriptSub').textContent='点一下复制脚本';
@@ -1028,6 +1176,17 @@ function copyScript(){
   clearTimeout(r._ct); r._ct=setTimeout(()=>{
     r.classList.remove('copied');
     if(SRC.script) sub.textContent='点一下复制脚本';
+  },2000);
+}
+/* 获取卡密入口：点一下即复制链接，与脚本入口完全同构 */
+function copyKeyLink(){
+  const k=$('ctaKey'), sub=$('ctaKeySub'), ar=$('ctaKeyArrow');
+  if(!SRC.keyGet){ toast('作者尚未配置获取卡密链接'); return; }
+  copyText(SRC.keyGet,'获取链接已复制 · 打开即可获取');
+  k.classList.add('copied'); sub.textContent='获取链接已复制 ✓'; ar.textContent='✓';
+  clearTimeout(k._ct); k._ct=setTimeout(()=>{
+    k.classList.remove('copied'); ar.textContent='⧉';
+    if(SRC.keyGet) sub.textContent='点一下复制获取链接';
   },2000);
 }
 /* ===== 后台即时通道：同站点下，管理页一输入这边就更新 ===== */
