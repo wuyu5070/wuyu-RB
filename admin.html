@@ -138,6 +138,7 @@ details[open] summary::before{content:"−"}
   <span class="vchip" id="vchip">—</span>
   <span class="face" id="pubFace">仅本机预览</span>
   <button class="pub" id="pubBtn" onclick="publish(false)">立即发布</button>
+  <button class="pub" id="newBtn" onclick="createGist()">新建 Gist</button>
 </div>
 
 <div class="wrap">
@@ -255,12 +256,13 @@ details[open] summary::before{content:"−"}
 /* ======= 线上源配置 ======= */
 const GISTS={
   ver:{id:"c208e9f930e4c33046b2e71aa86a2424",file:"version.txt"},
-  notice:{id:"b508a0b8f8722308372eb3da2ded73e1",file:"notice2.txt"},
-  cfg:{id:"b508a0b8f8722308372eb3da2ded73e1",file:"config.txt"},
+  notice:{id:"c208e9f930e4c33046b2e71aa86a2424",file:"notice2.txt"},
+  cfg:{id:"c208e9f930e4c33046b2e71aa86a2424",file:"config.txt"},
   keys:{id:"404786d1426158732faccec97db8291c",file:"manifest.txt"}
 };
 const RAW_BASE="https://gist.githubusercontent.com/5070tllf/";
-const KEYS_RAW=RAW_BASE+"404786d1426158732faccec97db8291c/raw/manifest.txt";
+let KEYS_RAW=RAW_BASE+"404786d1426158732faccec97db8291c/raw/manifest.txt";
+function KEYS_RAW_SET(id){ KEYS_RAW=RAW_BASE+id+'/raw/manifest.txt'; }
 const CFG_KEY="WUYU_ADMIN_CFG", PAT_KEY="WUYU_ADMIN_PAT";
 const $=id=>document.getElementById(id);
 const D={ver:'f_ver',notice:'f_notice',log:'f_log',get:'f_get',run:'f_run',keys:'f_keys'};
@@ -373,9 +375,54 @@ async function patchGist(id,files,token){
       headers:{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','Content-Type':'application/json',
                'X-GitHub-Api-Version':'2022-11-28'},
       body:JSON.stringify({files})});
-    if(!r.ok) throw new Error(String(r.status));
-    return true;
-  }catch(e){ return false }finally{ clearTimeout(tm) }
+    return {ok:r.ok, status:r.status};
+  }catch(e){ return {ok:false,status:0} }finally{ clearTimeout(tm) }
+}
+/* 失败原因说人话 */
+function why(status){
+  if(status===401) return '凭据失效或没勾 gist 权限';
+  if(status===403) return '这个 Gist 不属于你 · 点「新建 Gist」';
+  if(status===404) return 'Gist 不存在 · 点「新建 Gist」';
+  if(status===422) return '文件名或内容不合法';
+  if(status===0)   return '网络不通 · 稍后再试';
+  return '发布失败（'+status+'）';
+}
+/* 建一个只属于自己账号的 Gist，之后一律写它 */
+async function createGist(){
+  const token=(()=>{ try{ return localStorage.getItem(PAT_KEY)||'' }catch(e){ return '' } })();
+  if(!token){ toast('请先配置访问凭据'); return }
+  const b=$('newBtn'); if(b.classList.contains('busy')) return;
+  b.classList.add('busy'); b.textContent='创建中…';
+  const c=cfg();
+  const files={
+    'version.txt':{content:'VERSION='+(c.ver||'2.0.0')},
+    'notice2.txt':{content:(c.notice||'').trim()},
+    'config.txt':{content:cfgText()},
+    'manifest.txt':{content:(c.keys||'').trim()}
+  };
+  const ctl=new AbortController(), tm=setTimeout(()=>ctl.abort(),14000);
+  let id=null, status=0;
+  try{
+    const r=await fetch('https://api.github.com/gists',{method:'POST',signal:ctl.signal,
+      headers:{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','Content-Type':'application/json',
+               'X-GitHub-Api-Version':'2022-11-28'},
+      body:JSON.stringify({description:'wuyu core content',public:true,files})});
+    status=r.status;
+    if(r.ok){ const j=await r.json(); id=j.id; }
+  }catch(e){ status=0 }finally{ clearTimeout(tm) }
+  b.classList.remove('busy'); b.textContent='新建 Gist';
+  if(id){
+    try{ localStorage.setItem('WUYU_ADMIN_GIST',id) }catch(e){}
+    for(const k in GISTS) GISTS[k].id=id;
+    RAW_BASE_SET(id);
+    ['notice','cfg','ver','keys'].forEach(k=>{ led(k,'ok'); st(k,'已更新') });
+    tag('已建自有 Gist · 全设备可见'); toast('已创建并发布 · 展示页稍后同步');
+    faceState();
+  }else{ tag('创建失败',false); toast(why(status)); }
+}
+function RAW_BASE_SET(id){
+  /* 读取端也切到新 Gist，避免下次载入又读回旧的 */
+  try{ localStorage.setItem('WUYU_ADMIN_GIST_ID',id) }catch(e){}
 }
 async function publish(auto){
   const token=(()=>{ try{ return localStorage.getItem(PAT_KEY)||'' }catch(e){ return '' } })();
@@ -383,21 +430,25 @@ async function publish(auto){
   const b=$('pubBtn'); if(b.classList.contains('busy')) return;
   const my=++pubGen; b.classList.add('busy'); b.textContent='发布中…';
   const c=cfg();
+  /* 有自建 Gist 就只写它，一次请求搞定四个文件 */
+  let own=''; try{ own=localStorage.getItem('WUYU_ADMIN_GIST')||'' }catch(e){}
+  if(own) for(const k in GISTS) GISTS[k].id=own;
   const groups=[
     {key:'ver',id:GISTS.ver.id,files:{[GISTS.ver.file]:{content:'VERSION='+(c.ver||'2.0.0')}}},
     {key:'notice',id:GISTS.notice.id,files:{[GISTS.notice.file]:{content:(c.notice||'').trim()}}},
     {key:'cfg',id:GISTS.cfg.id,files:{[GISTS.cfg.file]:{content:cfgText()}}},
     {key:'keys',id:GISTS.keys.id,files:{[GISTS.keys.file]:{content:(c.keys||'').trim()}}}
   ];
-  const seen=new Set();
+  const seen=new Set(), bad=new Map();
   const tasks=groups.map(async g=>{
     if(seen.has(g.id)) return true;
     seen.add(g.id);
     const merged=groups.filter(x=>x.id===g.id).reduce((a,x)=>Object.assign(a,x.files),{});
-    const ok=await patchGist(g.id,merged,token);
-    if(my!==pubGen) return ok;
-    for(const x of groups.filter(y=>y.id===g.id)){ led(x.key,ok?'ok':'err'); st(x.key,ok?'已更新':'发布失败') }
-    return ok;
+    const r=await patchGist(g.id,merged,token);
+    if(my!==pubGen) return r.ok;
+    if(!r.ok) bad.set(g.id,r.status);
+    for(const x of groups.filter(y=>y.id===g.id)){ led(x.key,r.ok?'ok':'err'); st(x.key,r.ok?'已更新':'发布失败') }
+    return r.ok;
   });
   const res=await Promise.all(tasks);
   if(my!==pubGen) return;
@@ -406,9 +457,8 @@ async function publish(auto){
   b.classList.toggle('ok',ok); setTimeout(()=>b.classList.remove('ok'),1400);
   tag(ok?(auto?'已自动发布 · 全设备可见':'已发布到线上'):'发布失败 · 仅本机生效',ok);
   if(ok) toast('线上已更新，其他设备 20 秒内自动跟上');
-  else toast('发布失败 · 检查凭据是否勾了 gist 权限');
+  else toast(why(bad.values().next().value===undefined?0:bad.values().next().value));
   faceState();
-  /* 不再 broadcast：改动早已在本机生效，避免 发布→广播→再发布 的循环 */
 }
 /* 入场：单一 Observer */
 const io=new IntersectionObserver(es=>{ for(const e of es){ if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target) } } },{threshold:.08});
@@ -422,6 +472,7 @@ addEventListener('scroll',()=>{ if(!ticking){ ticking=true; requestAnimationFram
     if(c){ for(const k in D) if(c[k]!==undefined && $(D[k])) $(D[k]).value=c[k];
            $('vchip').textContent=(c.ver||'—'); st('local','本机缓存已载入') }
     const p=localStorage.getItem(PAT_KEY); if(p) $('f_pat').value=p;
+    const g=localStorage.getItem('WUYU_ADMIN_GIST'); if(g){ for(const k in GISTS) GISTS[k].id=g; KEYS_RAW_SET(g); }
   }catch(e){}
   pullAll();
 })();
